@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.springboot.cloud.cagr.xrello.cuentas.domain.RefreshToken;
 import com.springboot.cloud.cagr.xrello.cuentas.domain.Usuario;
 import com.springboot.cloud.cagr.xrello.cuentas.exception.CredencialesInvalidasException;
+import com.springboot.cloud.cagr.xrello.cuentas.exception.SinPermisoException;
 import com.springboot.cloud.cagr.xrello.cuentas.repository.UsuarioRepository;
 import com.springboot.cloud.cagr.xrello.cuentas.security.identidad.AprovisionamientoUsuarioService;
 import com.springboot.cloud.cagr.xrello.cuentas.security.identidad.IdentidadUsuario;
@@ -64,6 +65,11 @@ public class AuthService {
         String correo = email.trim().toLowerCase(Locale.ROOT);
         UsuarioRemoto remoto = directorioClient.autenticar(correo, rawPassword)
                 .orElseThrow(() -> new CredencialesInvalidasException("Email o password incorrectos"));
+        // ms-usuario es un directorio COMPARTIDO con Clubes: una clave valida no basta, la cuenta debe tener acceso a
+        // Proyectos. MISMO mensaje que una clave mala: no se revela que la cuenta existe (anti-enumeracion).
+        if (!remoto.tieneAcceso()) {
+            throw new CredencialesInvalidasException("Email o password incorrectos");
+        }
 
         IdentidadUsuario identidad = aprovisionamientoUsuarioService.resolverOAprovisionar(
                 String.valueOf(remoto.id()), remoto.correo(), remoto.nombres(), false);
@@ -88,6 +94,7 @@ public class AuthService {
      */
     public TokenPair verificarCorreo(String token, String nuevaClave) {
         UsuarioRemoto remoto = directorioClient.verificarCorreo(token, nuevaClave);
+        exigirAccesoAProyectos(remoto);
 
         IdentidadUsuario identidad = aprovisionamientoUsuarioService.resolverOAprovisionar(
                 String.valueOf(remoto.id()), remoto.correo(), remoto.nombres(), false);
@@ -109,6 +116,7 @@ public class AuthService {
      */
     public TokenPair confirmarReseteoClave(String token, String nuevaClave) {
         UsuarioRemoto remoto = directorioClient.confirmarReseteoClave(token, nuevaClave);
+        exigirAccesoAProyectos(remoto);
 
         IdentidadUsuario identidad = aprovisionamientoUsuarioService.resolverOAprovisionar(
                 String.valueOf(remoto.id()), remoto.correo(), remoto.nombres(), false);
@@ -116,6 +124,17 @@ public class AuthService {
                 .orElseThrow(() -> new IllegalStateException(
                         "Usuario local recien resuelto/creado no encontrado: id=" + identidad.usuarioId()));
         return emitirPar(usuario);
+    }
+
+    /**
+     * Tras verificar un correo o restablecer una clave NO se inicia sesion si la cuenta no es de Proyectos (p. ej. una cuenta
+     * de Clubes que uso el flujo de recuperacion de este servicio). La clave SI quedo restablecida en ms-usuario: quien lo
+     * hizo demostro ser dueño del correo, asi que se le dice la causa en vez de simular un error de credenciales.
+     */
+    private static void exigirAccesoAProyectos(UsuarioRemoto remoto) {
+        if (!remoto.tieneAcceso()) {
+            throw new SinPermisoException("Esta cuenta no tiene acceso a Tesela Proyectos.");
+        }
     }
 
     private TokenPair emitirPar(Usuario usuario) {

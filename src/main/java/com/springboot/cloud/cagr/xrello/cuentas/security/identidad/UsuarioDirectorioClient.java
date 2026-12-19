@@ -97,11 +97,58 @@ public class UsuarioDirectorioClient implements UsuarioDirectorioPort {
      * @throws EmailYaRegistradoException si el correo/usuario ya existe en ms-usuario (409)
      */
     @Override
+    public Optional<UsuarioRemoto> perfil(Long id) {
+        return circuitBreakerFactory.create(CIRCUIT_BREAKER_NAME).run(
+                () -> restClient.get()
+                        .uri("/api/internal/usuarios/{id}/perfil", id)
+                        .header(HEADER_TOKEN, internalToken)
+                        .exchange((request, response) -> leer(response, 404)),
+                throwable -> { throw propagarOTraducir(throwable, "No se pudo consultar el perfil contra ms-usuario"); });
+    }
+
+    /** Lo único que interesa del perfil por aplicación de ms-usuario (con su envoltorio {@code ApiResponse}). */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EnvelopeRoles(PerfilRoles data) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record PerfilRoles(java.util.List<String> roles) {
+    }
+
+    /** El rol del superadmin de la plataforma NO es un rol de Proyectos: no se traduce a autoridades de Xrello. */
+    private static final String ROL_SUPERADMIN_PLATAFORMA = "PLATAFORMA_SUPERADMIN";
+
+    @Override
+    public java.util.List<String> rolesEnAplicacion(Long directorioId, String aplicacion) {
+        return circuitBreakerFactory.create(CIRCUIT_BREAKER_NAME).run(
+                () -> restClient.get()
+                        .uri("/api/internal/seguridad/usuarios/{id}/aplicaciones/{app}/perfil", directorioId, aplicacion)
+                        .header(HEADER_TOKEN, internalToken)
+                        .exchange((request, response) -> {
+                            HttpStatusCode status = response.getStatusCode();
+                            if (status.value() == 403) {
+                                // sin roles en la aplicación, cuenta inactiva o aplicación inactiva: ms-usuario responde igual en los tres casos
+                                return java.util.List.<String>of();
+                            }
+                            if (!status.is2xxSuccessful()) {
+                                throw new IllegalStateException("ms-usuario respondio " + status);
+                            }
+                            EnvelopeRoles envelope = response.bodyTo(new ParameterizedTypeReference<EnvelopeRoles>() { });
+                            if (envelope == null || envelope.data() == null || envelope.data().roles() == null) {
+                                return java.util.List.<String>of();
+                            }
+                            return envelope.data().roles().stream().filter(r -> !ROL_SUPERADMIN_PLATAFORMA.equals(r)).toList();
+                        }),
+                throwable -> { throw propagarOTraducir(throwable, "No se pudieron consultar los roles contra ms-usuario"); });
+    }
+
+    @Override
     public UsuarioRemoto crear(String usuario, String correo, String nombres) {
         String claveTemporalDesechable = TokenHasher.generarTokenAleatorio();
         Optional<UsuarioRemoto> creado = circuitBreakerFactory.create(CIRCUIT_BREAKER_NAME).run(
                 () -> restClient.post()
-                        .uri(CREAR_PATH)
+                        // La cuenta se crea PARA Proyectos: ms-usuario le concede XRELLO. Sin esto la cuenta no podria entrar.
+                        .uri(CREAR_PATH + "?aplicacion=" + UsuarioRemoto.APLICACION)
                         .header(HEADER_TOKEN, internalToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(Map.of(

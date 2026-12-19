@@ -39,7 +39,7 @@ services:
       USUARIO_INTERNAL_TOKEN: "${USUARIO_INTERNAL_TOKEN:?Falta USUARIO_INTERNAL_TOKEN: copia .env.example a .env (mismo valor que app.internal.token de ms-usuario)}"
       # API key del cliente "Proyectos" en ms-mensajeria (secreto, sin default; ver .env.example)
       MENSAJERIA_API_KEY: "${MENSAJERIA_API_KEY:?Falta MENSAJERIA_API_KEY: copia .env.example a .env (API key del cliente Proyectos, que entrega ms-mensajeria UNA sola vez al dar de alta al cliente)}"
-      JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5010"
+      JAVA_TOOL_OPTIONS: "-Xmx384m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5010"
     extra_hosts:
       # host.docker.internal ya lo resuelve Docker Desktop (Windows/Mac) por
       # defecto; esta entrada lo hace funcionar tambien en Docker Engine

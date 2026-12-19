@@ -49,7 +49,17 @@ public class StaticTestUsuarioDirectorioPort implements UsuarioDirectorioPort {
         if (registro == null || !registro.clave().equals(clave)) {
             return Optional.empty();
         }
-        return Optional.of(new UsuarioRemoto(registro.id(), usuario, registro.nombres(), null, registro.correo()));
+        return Optional.of(new UsuarioRemoto(registro.id(), usuario, registro.nombres(), null, registro.correo(), java.util.List.of("XRELLO")));
+    }
+
+    /** El doble guarda por usuario, no por id: se busca la cuenta por su id para devolver el perfil. */
+    @Override
+    public Optional<UsuarioRemoto> perfil(Long id) {
+        // Un sub que este doble no registro (los tests de identidad externa inventan subs de «otro emisor») se comporta como una
+        // cuenta del directorio con acceso a Proyectos; los casos de RECHAZO se prueban en AccesoAProyectosTest.
+        return Optional.of(porUsuario.entrySet().stream().filter(e -> e.getValue().id().equals(id)).findFirst()
+                .map(e -> new UsuarioRemoto(id, e.getKey(), e.getValue().nombres(), null, e.getValue().correo(), java.util.List.of("XRELLO")))
+                .orElseGet(() -> new UsuarioRemoto(id, "externo-" + id, null, null, null, java.util.List.of("XRELLO"))));
     }
 
     /** Sin clave real todavia (ver {@code RegistroService}) — se guarda un valor desechable interno. */
@@ -60,7 +70,7 @@ public class StaticTestUsuarioDirectorioPort implements UsuarioDirectorioPort {
         }
         Long id = secuencia.incrementAndGet();
         porUsuario.put(usuario, new Registro(id, "sin-clave-aun", correo, nombres));
-        return new UsuarioRemoto(id, usuario, nombres, null, correo);
+        return new UsuarioRemoto(id, usuario, nombres, null, correo, java.util.List.of("XRELLO"));
     }
 
     /**
@@ -81,7 +91,7 @@ public class StaticTestUsuarioDirectorioPort implements UsuarioDirectorioPort {
                     "Token de verificacion de correo invalido");
         }
         porUsuario.put(token, new Registro(registro.id(), nuevaClave, registro.correo(), registro.nombres()));
-        return new UsuarioRemoto(registro.id(), token, registro.nombres(), null, registro.correo());
+        return new UsuarioRemoto(registro.id(), token, registro.nombres(), null, registro.correo(), java.util.List.of("XRELLO"));
     }
 
     /** Nada que simular: el flujo real nunca vuelve a este doble, igual que {@link #verificarCorreo}. */
@@ -99,6 +109,6 @@ public class StaticTestUsuarioDirectorioPort implements UsuarioDirectorioPort {
                     "Token de reseteo de clave invalido");
         }
         porUsuario.put(token, new Registro(registro.id(), nuevaClave, registro.correo(), registro.nombres()));
-        return new UsuarioRemoto(registro.id(), token, registro.nombres(), null, registro.correo());
+        return new UsuarioRemoto(registro.id(), token, registro.nombres(), null, registro.correo(), java.util.List.of("XRELLO"));
     }
 }

@@ -34,14 +34,17 @@ public class ResolutorIdentidad {
     private final UsuarioRepository usuarioRepository;
     private final AprovisionamientoUsuarioService aprovisionamiento;
     private final RolesSistema rolesSistema;
+    private final UsuarioDirectorioPort directorio;
 
     public ResolutorIdentidad(
             UsuarioRepository usuarioRepository,
             AprovisionamientoUsuarioService aprovisionamiento,
-            RolesSistema rolesSistema) {
+            RolesSistema rolesSistema,
+            UsuarioDirectorioPort directorio) {
         this.usuarioRepository = usuarioRepository;
         this.aprovisionamiento = aprovisionamiento;
         this.rolesSistema = rolesSistema;
+        this.directorio = directorio;
     }
 
     // TRANSITORIO: migra al Authorization Server — se elimina con el emisor local.
@@ -68,10 +71,26 @@ public class ResolutorIdentidad {
         if (!StringUtils.hasText(nombre)) {
             nombre = jwt.getClaimAsString("name");
         }
+        exigirAccesoSiEsCuentaNueva(subject);
         boolean emailVerificado = Boolean.TRUE.equals(jwt.getClaimAsBoolean("email_verified"));
         IdentidadUsuario identidad = aprovisionamiento.resolverOAprovisionar(
                 subject, jwt.getClaimAsString("email"), nombre, emailVerificado);
         return token(identidad);
+    }
+
+    /**
+     * El aprovisionamiento just-in-time CREARIA una cuenta de Proyectos para cualquier usuario del directorio compartido
+     * (p. ej. una cuenta solo de Clubes que consiguio un token de ms3-oauth). Se comprueba SOLO al crearla: quien ya tiene
+     * cuenta local no pasa por aqui, y asi no se consulta a ms-usuario en cada peticion. Un sub no numerico no es del directorio.
+     */
+    private void exigirAccesoSiEsCuentaNueva(String subject) {
+        if (usuarioRepository.findBySubjectExterno(subject).isPresent() || !subject.chars().allMatch(Character::isDigit)) {
+            return;
+        }
+        boolean tieneAcceso = directorio.perfil(Long.valueOf(subject)).map(UsuarioRemoto::tieneAcceso).orElse(false);
+        if (!tieneAcceso) {
+            throw new IdentidadRechazadaException(HttpStatus.FORBIDDEN, "Esta cuenta no tiene acceso a Tesela Proyectos.");
+        }
     }
 
     private IdentidadAuthenticationToken token(IdentidadUsuario identidad) {

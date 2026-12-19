@@ -24,6 +24,18 @@ public interface UsuarioDirectorioPort {
      */
     UsuarioRemoto crear(String usuario, String correo, String nombres);
 
+    /** Perfil vigente por id (incluye a qué aplicaciones entra la cuenta). Vacío si ya no existe o está inactiva. */
+    Optional<UsuarioRemoto> perfil(Long id);
+
+    /**
+     * Roles que el directorio le asigna a la persona EN una aplicación de la suite (hoy se usa con {@code XRELLO} para los roles de SISTEMA: SOPORTE, AUDITOR).
+     * Lista vacía si no tiene ninguno, la cuenta o la aplicación están inactivas, o ms-usuario no lo distingue (responde 403). Lanza si ms-usuario no responde:
+     * quien llama decide cómo degradar. Por defecto vacío (los dobles de prueba no tienen directorio).
+     */
+    default java.util.List<String> rolesEnAplicacion(Long directorioId, String aplicacion) {
+        return java.util.List.of();
+    }
+
     /**
      * Consume el token del enlace de verificacion de correo (alta con {@code activo=false}, ver
      * {@link #crear}), fija {@code nuevaClave} como la PRIMERA clave real de la cuenta y la
